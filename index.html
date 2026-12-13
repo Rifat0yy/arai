@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ARAI – Your AI art director</title>
+<style>
+:root{--bg:#eef0f3;--panel:#fff;--ink:#15181d;--mute:#667080;--line:#d9dde4;--acc:#e0245e;--acc-ink:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#101216;--panel:#181b21;--ink:#eceef2;--mute:#8d96a5;--line:#2a2f38;--acc:#ff4d82;--acc-ink:#101216}}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+[hidden]{display:none!important}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.auth{height:100%;display:grid;place-items:center;padding:20px}
+.card{width:100%;max-width:380px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:28px}
+.card h1{margin:0 0 4px;font:700 34px/1 Georgia,serif;letter-spacing:3px}
+.card p{margin:0 0 20px;color:var(--mute)}
+.card input{width:100%;padding:11px 12px;margin-bottom:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.pri{width:100%;padding:11px;border:0;border-radius:10px;background:var(--acc);color:var(--acc-ink);font-weight:700}
+.lnk{background:none;border:0;color:var(--mute);margin-top:12px;padding:0;text-decoration:underline}
+.err{color:var(--acc);font-size:14px;min-height:20px;margin:6px 0 0}
+#app{height:100%;display:flex}
+aside{width:260px;flex:none;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:14px;gap:10px}
+.brand{font:700 22px/1 Georgia,serif;letter-spacing:3px;padding:4px 6px}
+#new{padding:10px;border:1px solid var(--acc);color:var(--acc);background:none;border-radius:10px;font-weight:600}
+#list{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:2px}
+.it{display:flex;align-items:center;border-radius:8px}
+.it.on{background:var(--bg)}
+.it button.o{flex:1;text-align:left;background:none;border:0;padding:8px 10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.it button.x{background:none;border:0;color:var(--mute);padding:6px 10px}
+#out{background:none;border:0;color:var(--mute);text-align:left;padding:6px}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+header{display:none;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--panel)}
+header button{background:none;border:0;font-size:20px}
+#chat{flex:1;overflow-y:auto;padding:20px 16px;display:flex;flex-direction:column;gap:14px}
+.in{width:100%;max-width:780px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.m{max-width:88%;padding:11px 15px;border-radius:14px;overflow-wrap:anywhere}
+.m.u{align-self:flex-end;background:var(--acc);color:var(--acc-ink);border-bottom-right-radius:4px}
+.m.a{align-self:flex-start;background:var(--panel);border:1px solid var(--line);border-bottom-left-radius:4px}
+.m.bad{color:var(--acc)}
+.m p{margin:0 0 8px}.m p:last-child{margin:0}.m ul,.m ol{margin:4px 0 8px;padding-left:22px}
+.m pre{margin:6px 0;padding:10px;background:var(--bg);border-radius:8px;overflow-x:auto;font-size:13px}
+.m img{max-width:100%;border-radius:8px;display:block;margin-bottom:6px}
+.empty{margin:auto;text-align:center;max-width:440px;color:var(--mute)}
+.empty h2{font:700 26px/1.2 Georgia,serif;color:var(--ink);margin:0 0 8px}
+footer{padding:12px 16px 16px;border-top:1px solid var(--line);background:var(--bg)}
+.row{display:flex;gap:8px;align-items:flex-end;max-width:780px;margin:0 auto}
+textarea{flex:1;resize:none;min-height:44px;max-height:140px;padding:11px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.b{width:44px;height:44px;flex:none;border:1px solid var(--line);border-radius:12px;background:var(--panel);font-size:18px}
+#send{background:var(--acc);border-color:var(--acc);color:var(--acc-ink);font-weight:700}
+#send:disabled{opacity:.5}
+#pv{max-width:780px;margin:0 auto 8px;font-size:13px;color:var(--mute)}
+@media (max-width:760px){aside{position:fixed;inset:0 auto 0 0;z-index:5;transform:translateX(-100%);transition:transform .2s}aside.open{transform:none}header{display:flex}}
+@media (prefers-reduced-motion:reduce){aside{transition:none}}
+</style>
+</head>
+<body>
+<div class="auth" id="auth" hidden>
+  <div class="card">
+    <h1>ARAI</h1>
+    <p>Your AI art director. Sign in to start designing.</p>
+    <input id="em" type="email" placeholder="Email" autocomplete="email">
+    <input id="pw" type="password" placeholder="Password (6+ characters)" autocomplete="current-password">
+    <button class="pri" id="go">Sign in</button>
+    <p class="err" id="ae"></p>
+    <button class="lnk" id="sw">New here? Create an account</button>
+  </div>
+</div>
+
+<div id="app" hidden>
+  <aside id="side">
+    <div class="brand">ARAI</div>
+    <button id="new">New chat</button>
+    <nav id="list"></nav>
+    <button id="out">Sign out</button>
+  </aside>
+  <section class="main">
+    <header><button id="menu" aria-label="Open chats">☰</button><strong id="ttl">New chat</strong></header>
+    <div id="chat"></div>
+    <footer>
+      <div id="pv" hidden></div>
+      <div class="row">
+        <input type="file" id="file" accept="image/*" hidden>
+        <button class="b" id="att" title="Attach a design for critique" aria-label="Attach image">🖼</button>
+        <textarea id="box" rows="1" placeholder="Ask ARAI about your design…"></textarea>
+        <button class="b" id="send" aria-label="Send">↑</button>
+      </div>
+    </footer>
+  </section>
+</div>
+
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+const C = window.ARAI_CONFIG, $ = id => document.getElementById(id);
+const sb = supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
+let session = null, chatId = null, up = false, busy = false, img = null;
+
+/* ---------- auth ---------- */
+$('sw').onclick = () => { up = !up; $('go').textContent = up ? 'Create account' : 'Sign in'; $('sw').textContent = up ? 'Have an account? Sign in' : 'New here? Create an account'; $('ae').textContent = ''; };
+$('go').onclick = async () => {
+  $('ae').textContent = '';
+  const cred = { email: $('em').value.trim(), password: $('pw').value };
+  const { data, error } = up ? await sb.auth.signUp(cred) : await sb.auth.signInWithPassword(cred);
+  if (error) $('ae').textContent = error.message;
+  else if (up && !data.session) $('ae').textContent = 'Check your email to confirm, then sign in.';
+};
+$('out').onclick = () => sb.auth.signOut();
+sb.auth.onAuthStateChange((_e, s) => { session = s; $('auth').hidden = !!s; $('app').hidden = !s; if (s) { newChat(); loadList(); } });
+sb.auth.getSession().then(({ data }) => { if (!data.session) $('auth').hidden = false; });
+
+/* ---------- rendering ---------- */
+function inline(el, t) {
+  t.split(/(\*\*[^*]+\*\*|`[^`]+`)/).forEach(p => {
+    if (!p) return;
+    const n = p.startsWith('**') ? 'strong' : p.startsWith('`') ? 'code' : null;
+    if (n) { const s = document.createElement(n); s.textContent = p.slice(n === 'strong' ? 2 : 1, -(n === 'strong' ? 2 : 1)); el.appendChild(s); }
+    else el.appendChild(document.createTextNode(p));
+  });
+}
+function render(el, text) {
+  el.textContent = ''; let list = null, code = null;
+  for (const ln of text.split('\n')) {
+    if (ln.trim().startsWith('```')) { if (code) code = null; else { code = document.createElement('pre'); code.appendChild(document.createElement('code')); el.appendChild(code); list = null; } continue; }
+    if (code) { code.firstChild.textContent += (code.firstChild.textContent ? '\n' : '') + ln; continue; }
+    const m = ln.match(/^\s*([-*•]|\d+[.)])\s+(.*)/);
+    if (m) { const k = /\d/.test(m[1]) ? 'OL' : 'UL'; if (!list || list.tagName !== k) { list = document.createElement(k); el.appendChild(list); } const li = document.createElement('li'); inline(li, m[2]); list.appendChild(li); }
+    else if (ln.trim()) { list = null; const p = document.createElement('p'); inline(p, ln.replace(/^#+\s*/, '')); el.appendChild(p); }
+    else list = null;
+  }
+}
+function wrap() { let w = $('chat').querySelector('.in'); if (!w) { $('chat').textContent = ''; w = document.createElement('div'); w.className = 'in'; $('chat').appendChild(w); } return w; }
+function bubble(role, text, src) {
+  const d = document.createElement('div'); d.className = 'm ' + role;
+  if (src) { const i = document.createElement('img'); i.src = src; d.appendChild(i); }
+  const b = document.createElement('div'); d.appendChild(b); if (text) render(b, text);
+  wrap().appendChild(d); $('chat').scrollTop = $('chat').scrollHeight; return b;
+}
+function empty() {
+  $('chat').innerHTML = '<div class="empty"><h2>What are we designing?</h2><p>Ask for logo directions, a color palette, font pairings, or attach your work for an honest critique.</p></div>';
+}
+
+/* ---------- chats ---------- */
+function newChat() { chatId = null; $('ttl').textContent = 'New chat'; empty(); $('side').classList.remove('open'); mark(); }
+$('new').onclick = newChat;
+$('menu').onclick = () => $('side').classList.toggle('open');
+function mark() { document.querySelectorAll('.it').forEach(e => e.classList.toggle('on', e.dataset.id === chatId)); }
+async function loadList() {
+  const { data } = await sb.from('chats').select('id,title').order('created_at', { ascending: false });
+  $('list').textContent = '';
+  (data || []).forEach(c => {
+    const r = document.createElement('div'); r.className = 'it'; r.dataset.id = c.id;
+    const o = document.createElement('button'); o.className = 'o'; o.textContent = c.title || 'Untitled'; o.onclick = () => openChat(c.id, c.title);
+    const x = document.createElement('button'); x.className = 'x'; x.textContent = '✕'; x.title = 'Delete chat'; x.setAttribute('aria-label', 'Delete chat');
+    x.onclick = async () => { if (!confirm('Delete this chat?')) return; await sb.from('chats').delete().eq('id', c.id); if (chatId === c.id) newChat(); loadList(); };
+    r.append(o, x); $('list').appendChild(r);
+  });
+  mark();
+}
+async function openChat(id, title) {
+  chatId = id; $('ttl').textContent = title || 'Chat'; $('side').classList.remove('open'); mark();
+  const { data } = await sb.from('messages').select('role,content').eq('chat_id', id).order('id');
+  $('chat').textContent = '';
+  (data || []).forEach(m => bubble(m.role === 'user' ? 'u' : 'a', m.content));
+}
+
+/* ---------- image attach (resized so uploads stay small) ---------- */
+$('att').onclick = () => $('file').click();
+$('file').onchange = () => {
+  const f = $('file').files[0]; $('file').value = ''; if (!f) return;
+  const im = new Image(); im.onload = () => {
+    const s = Math.min(1, 1024 / Math.max(im.width, im.height)), c = document.createElement('canvas');
+    c.width = Math.round(im.width * s); c.height = Math.round(im.height * s);
+    c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+    const url = c.toDataURL('image/jpeg', .82); img = { mime: 'image/jpeg', data: url.split(',')[1], url };
+    $('pv').hidden = false; $('pv').textContent = 'Design attached. Send to get a critique.';
+  };
+  im.src = URL.createObjectURL(f);
+};
+
+/* ---------- send ---------- */
+async function send() {
+  const text = $('box').value.trim() || (img ? 'Please critique this design.' : '');
+  if (!text || busy) return;
+  busy = true; $('send').disabled = true;
+  const sent = img; img = null; $('pv').hidden = true; $('box').value = ''; $('box').style.height = 'auto';
+  try {
+    if (!chatId) {
+      const { data, error } = await sb.from('chats').insert({ title: text.slice(0, 40) }).select('id').single();
+      if (error) throw new Error('Could not start a chat. Try signing in again.');
+      chatId = data.id; $('ttl').textContent = text.slice(0, 40); loadList();
+    }
+    bubble('u', text, sent && sent.url);
+    const out = bubble('a', ''); out.textContent = 'Thinking…';
+    const r = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + session.access_token },
+      body: JSON.stringify({ chat_id: chatId, text, image: sent ? { mime: sent.mime, data: sent.data } : null })
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { out.parentElement.classList.add('bad'); out.textContent = j.error || 'Something went wrong. Try again.'; }
+    else render(out, j.reply);
+  } catch (e) { bubble('a bad', e.message || 'Something went wrong. Try again.'); }
+  busy = false; $('send').disabled = false; $('chat').scrollTop = $('chat').scrollHeight;
+}
+$('send').onclick = send;
+$('box').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+$('box').addEventListener('input', () => { const b = $('box'); b.style.height = 'auto'; b.style.height = Math.min(b.scrollHeight, 140) + 'px'; });
+</script>
+</body>
+</html>
