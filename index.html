@@ -20,7 +20,7 @@ button{cursor:pointer}
 .card input{width:100%;padding:11px 12px;margin-bottom:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
 .pri{width:100%;padding:11px;border:0;border-radius:10px;background:var(--acc);color:var(--acc-ink);font-weight:700}
 .lnk{background:none;border:0;color:var(--mute);margin-top:12px;padding:0;text-decoration:underline}
-.err{color:var(--acc);font-size:14px;min-height:20px;margin:6px 0 0}
+.err{color:var(--acc);font-size:14px;min-height:20px;margin:6px 0 0}.err.ok{color:#2e9e5b}.fg{display:block}
 #app{height:100%;display:flex}
 aside{width:260px;flex:none;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:14px;gap:10px}
 .brand{font:700 22px/1 Georgia,serif;letter-spacing:3px;padding:4px 6px}
@@ -65,7 +65,20 @@ textarea{flex:1;resize:none;min-height:44px;max-height:140px;padding:11px 14px;b
     <input id="pw" type="password" placeholder="Password (6+ characters)" autocomplete="current-password">
     <button class="pri" id="go">Sign in</button>
     <p class="err" id="ae"></p>
-    <button class="lnk" id="sw">New here? Create an account</button>
+    <button class="lnk fg" id="fg">Forgot password?</button>
+    <button class="lnk fg" id="sw">New here? Create an account</button>
+  </div>
+</div>
+
+<div class="auth" id="rs" hidden>
+  <div class="card">
+    <h1>ARAI</h1>
+    <p>Choose a new password.</p>
+    <input id="np" type="password" placeholder="New password (6+ characters)" autocomplete="new-password">
+    <input id="np2" type="password" placeholder="Type it again" autocomplete="new-password">
+    <button class="pri" id="sp">Save new password</button>
+    <p class="err" id="re"></p>
+    <button class="lnk fg" id="bk">Cancel</button>
   </div>
 </div>
 
@@ -95,21 +108,59 @@ textarea{flex:1;resize:none;min-height:44px;max-height:140px;padding:11px 14px;b
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 const C = window.ARAI_CONFIG, $ = id => document.getElementById(id);
+const hp = new URLSearchParams(location.hash.slice(1));
+let recovering = hp.get('type') === 'recovery', linkBad = !!hp.get('error');
 const sb = supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
 let session = null, chatId = null, up = false, busy = false, img = null;
 
 /* ---------- auth ---------- */
-$('sw').onclick = () => { up = !up; $('go').textContent = up ? 'Create account' : 'Sign in'; $('sw').textContent = up ? 'Have an account? Sign in' : 'New here? Create an account'; $('ae').textContent = ''; };
+$('sw').onclick = () => { up = !up; $('go').textContent = up ? 'Create account' : 'Sign in'; $('sw').textContent = up ? 'Have an account? Sign in' : 'New here? Create an account'; msg('', 0); $('fg').hidden = up; };
 $('go').onclick = async () => {
-  $('ae').textContent = '';
+  msg('', 0);
   const cred = { email: $('em').value.trim(), password: $('pw').value };
   const { data, error } = up ? await sb.auth.signUp(cred) : await sb.auth.signInWithPassword(cred);
-  if (error) $('ae').textContent = error.message;
-  else if (up && !data.session) $('ae').textContent = 'Check your email to confirm, then sign in.';
+  if (error) msg(error.message, 0);
+  else if (up && !data.session) msg('Check your email to confirm, then sign in.', 1);
 };
 $('out').onclick = () => sb.auth.signOut();
-sb.auth.onAuthStateChange((_e, s) => { session = s; $('auth').hidden = !!s; $('app').hidden = !s; if (s) { newChat(); loadList(); } });
-sb.auth.getSession().then(({ data }) => { if (!data.session) $('auth').hidden = false; });
+function msg(t, ok) { $('ae').textContent = t; $('ae').className = 'err' + (ok ? ' ok' : ''); }
+function friendly(m) {
+  if (/rate limit/i.test(m)) return 'Too many reset emails right now. Please wait an hour and try again.';
+  if (/not authorized/i.test(m)) return 'Reset emails can only go to the site owner’s address until custom email is set up.';
+  return m;
+}
+$('fg').onclick = async () => {
+  const email = $('em').value.trim();
+  if (!email) return msg('Type your email above first, then tap Forgot password.', 0);
+  $('fg').disabled = true;
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin });
+  $('fg').disabled = false;
+  if (error) msg(friendly(error.message), 0);
+  else msg('If that email has an account, a reset link is on its way. Check your inbox and spam folder.', 1);
+};
+function rmsg(t) { $('re').textContent = t; }
+$('sp').onclick = async () => {
+  const a = $('np').value, b = $('np2').value;
+  if (a.length < 6) return rmsg('Use at least 6 characters.');
+  if (a !== b) return rmsg('The two passwords don’t match.');
+  const { error } = await sb.auth.updateUser({ password: a });
+  if (error) return rmsg(error.message);
+  recovering = false; history.replaceState(null, '', location.pathname);
+  $('rs').hidden = true; $('app').hidden = false; newChat(); loadList();
+};
+$('bk').onclick = () => { recovering = false; history.replaceState(null, '', location.pathname); sb.auth.signOut(); $('rs').hidden = true; $('auth').hidden = false; };
+sb.auth.onAuthStateChange((ev, s) => {
+  session = s;
+  if (ev === 'PASSWORD_RECOVERY') recovering = true;
+  if (recovering && s) { $('auth').hidden = true; $('app').hidden = true; $('rs').hidden = false; return; }
+  const was = !$('app').hidden;
+  $('rs').hidden = true; $('auth').hidden = !!s; $('app').hidden = !s;
+  if (s && !was) { newChat(); loadList(); }
+});
+sb.auth.getSession().then(({ data }) => {
+  if (!data.session && !recovering) $('auth').hidden = false;
+  if (linkBad) { $('auth').hidden = false; msg('That reset link has expired or was already used. Type your email and tap Forgot password for a new one.', 0); history.replaceState(null, '', location.pathname); }
+});
 
 /* ---------- rendering ---------- */
 function inline(el, t) {
