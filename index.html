@@ -39,6 +39,16 @@ aside{width:260px;flex:none;background:var(--panel);border-right:1px solid var(-
 .it button.o{flex:1;text-align:left;background:none;border:0;padding:8px 10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
 .it button.x{background:none;border:0;color:var(--mute);padding:6px 10px}
 #out{background:none;border:0;color:var(--mute);text-align:left;padding:6px}
+#brand{background:none;border:1px solid var(--line);color:var(--ink);text-align:left;padding:9px 10px;border-radius:10px;font-weight:600}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);padding:22px;width:min(560px,92vw);max-height:90vh;overflow:auto}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog h2{margin:0;font:700 22px/1.2 Georgia,serif}
+.bmp{color:var(--mute);margin:4px 0 8px;font-size:14px}
+#bmfields label{display:block;font-weight:600;font-size:14px;margin:12px 0 4px}
+#bmfields textarea{width:100%;min-height:62px;resize:vertical}
+.bmb{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.bmb .pri{width:auto;padding:10px 18px}
+.bmb .cpa{margin:0}
 .main{flex:1;min-width:0;display:flex;flex-direction:column}
 header{display:none;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--panel)}
 header button{background:none;border:0;font-size:20px}
@@ -95,6 +105,7 @@ textarea{flex:1;resize:none;min-height:44px;max-height:140px;padding:11px 14px;b
     <div class="brand">ARAI</div>
     <button id="new">New chat</button>
     <nav id="list"></nav>
+    <button id="brand">✦ Brand memory</button>
     <button id="out">Sign out</button>
   </aside>
   <section class="main">
@@ -111,6 +122,18 @@ textarea{flex:1;resize:none;min-height:44px;max-height:140px;padding:11px 14px;b
     </footer>
   </section>
 </div>
+
+<dialog id="bm" aria-labelledby="bmt">
+  <h2 id="bmt">Brand memory</h2>
+  <p class="bmp">Save this once and ARAI uses it in every reply. Only you can see it. Please don’t save private client names or passwords.</p>
+  <div id="bmfields"></div>
+  <p class="err" id="bms" role="status"></p>
+  <div class="bmb">
+    <button class="pri" id="bm_save">Save</button>
+    <button class="cpa" id="bm_clear">Erase all</button>
+    <button class="cpa" id="bm_close">Close</button>
+  </div>
+</dialog>
 
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="config.js"></script>
@@ -269,6 +292,45 @@ $('file').onchange = () => {
   };
   im.src = URL.createObjectURL(f);
 };
+
+/* ---------- brand memory ---------- */
+const FIELDS = [
+  ['style', 'Design style', 'e.g. Minimal, bold typography, lots of white space'],
+  ['colors', 'Favorite colors', 'e.g. #0B3D91 navy, #F2C94C yellow, warm grey'],
+  ['fonts', 'Favorite fonts', 'e.g. Playfair Display, Inter, Hind Siliguri'],
+  ['clients', 'Types of clients I work for', 'e.g. Cafes, local fashion brands, NGOs'],
+  ['tone', 'Tone of answers', 'e.g. Short and direct, no fluff'],
+  ['avoid', 'Things to avoid', 'e.g. Neon colors, clip-art, Comic Sans']
+];
+FIELDS.forEach(([k, n, ph]) => {
+  const l = document.createElement('label'), t = document.createElement('textarea');
+  l.htmlFor = 'bm_' + k; l.textContent = n; t.id = 'bm_' + k; t.maxLength = 500; t.placeholder = ph;
+  $('bmfields').append(l, t);
+});
+function bms(t, ok) { $('bms').textContent = t; $('bms').className = 'err' + (ok ? ' ok' : ''); }
+$('brand').onclick = async () => {
+  if (!session) return;
+  $('side').classList.remove('open'); bms('', 0); $('bm').showModal();
+  const { data, error } = await sb.from('brand_profiles').select('*').eq('user_id', session.user.id).maybeSingle();
+  if (error) return bms('Could not load your brand memory. Please try again.', 0);
+  FIELDS.forEach(([k]) => { $('bm_' + k).value = (data && data[k]) || ''; });
+};
+$('bm_save').onclick = async () => {
+  if (!session) return;
+  const row = { user_id: session.user.id, updated_at: new Date().toISOString() };
+  FIELDS.forEach(([k]) => { row[k] = $('bm_' + k).value.trim().slice(0, 500); });
+  $('bm_save').disabled = true;
+  const { error } = await sb.from('brand_profiles').upsert(row);
+  $('bm_save').disabled = false;
+  if (error) bms('Could not save. Please try again.', 0); else bms('Saved. ARAI will use this in every reply.', 1);
+};
+$('bm_clear').onclick = async () => {
+  if (!session || !confirm('Erase your saved brand memory?')) return;
+  const { error } = await sb.from('brand_profiles').delete().eq('user_id', session.user.id);
+  if (error) return bms('Could not erase. Please try again.', 0);
+  FIELDS.forEach(([k]) => { $('bm_' + k).value = ''; }); bms('Erased.', 1);
+};
+$('bm_close').onclick = () => $('bm').close();
 
 /* ---------- send ---------- */
 async function send() {
