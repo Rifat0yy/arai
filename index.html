@@ -338,28 +338,29 @@ $('bm_clear').onclick = async () => {
 $('bm_close').onclick = () => $('bm').close();
 
 /* ---------- send (streaming) ---------- */
-// reads the reply line by line: {"t":"..."} pieces, then {"done":true}; an {"error":"..."} line or a cut connection throws
+// reads the reply as server-sent events: pieces {"t":"..."}, then {"done":true}; an {"error":"..."} event or a cut connection throws
 async function readReply(r, onText) {
   const rd = r.body.getReader(), dec = new TextDecoder();
-  let buf = '', fin = false, saved = true;
-  const line = l => {
-    l = l.trim(); if (!l) return;
-    let m; try { m = JSON.parse(l); } catch (e) { return; }
+  let buf = '', fin = false, saved = true, info = null;
+  const ev = e => {
+    const d = e.split('\n').filter(l => l.startsWith('data:')).map(l => l.slice(5).trim()).join('');
+    if (!d) return;
+    let m; try { m = JSON.parse(d); } catch (x) { return; }
     if (m.error) throw new Error(m.error);
-    if (m.t) onText(m.t); else if (m.done) { fin = true; saved = m.saved !== false; }
+    if (m.t) onText(m.t); else if (m.done) { fin = true; saved = m.saved !== false; info = m.info || null; }
   };
   try {
     for (;;) {
       let chunk; try { chunk = await rd.read(); } catch (x) { throw new Error('The connection dropped before ARAI finished.'); }
       const { value, done } = chunk;
       if (done) break;
-      buf += dec.decode(value, { stream: true });
-      let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); line(l); }
+      buf += dec.decode(value, { stream: true }).replace(/\r\n/g, '\n');
+      let i; while ((i = buf.indexOf('\n\n')) >= 0) { const e = buf.slice(0, i); buf = buf.slice(i + 2); ev(e); }
     }
-    line(buf);
+    ev(buf);
   } catch (e) { try { await rd.cancel(); } catch (x) {} throw e; }
   if (!fin) throw new Error('The connection dropped before ARAI finished.');
-  return { saved };
+  return { saved, info };
 }
 let failed = [];
 async function send() {
@@ -386,8 +387,15 @@ async function send() {
       body: JSON.stringify({ chat_id: chatId, text, stream: true, image: sent ? { mime: sent.mime, data: sent.data } : null })
     });
     if (!r.ok || !r.body) { const j = await r.json().catch(() => ({})); throw new Error(j.error || 'Something went wrong. Try again.'); }
-    const { saved } = await readReply(r, t => { acc += t; paint(); });
-    stop(); render(out, acc.trim(), true); $('chat').scrollTop = $('chat').scrollHeight;
+    const t0 = performance.now(); let pc = 0, tf = 0, tl = 0;
+    const { saved, info } = await readReply(r, t => { acc += t; paint(); pc++; tl = performance.now() - t0; if (!tf) tf = tl; });
+    stop(); render(out, acc.trim(), true);
+    if (/debug/.test(location.hash) && info) {
+      const n = document.createElement('p'); n.className = 'note'; n.style.color = 'var(--mute)';
+      n.textContent = 'Debug: Google sent ' + info.pieces + ' piece(s) (' + info.mode + ') over ' + info.span + ' ms. Your browser got ' + pc + ' piece(s) over ' + Math.round(tl - tf) + ' ms, the first after ' + Math.round(tf) + ' ms.';
+      out.appendChild(n);
+    }
+    $('chat').scrollTop = $('chat').scrollHeight;
     if (!saved) toast('This reply could not be saved to your history');
   } catch (e) {
     stop();
