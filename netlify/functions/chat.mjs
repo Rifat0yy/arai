@@ -39,7 +39,26 @@ async function pump(up, sse, onText) {
   return full.trim();
 }
 
+// headers for a live stream (text/event-stream is the type proxies and browsers never hold back)
+const SSE = { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache, no-transform', 'x-accel-buffering': 'no' };
+
+// stream test used by /stream-test.html: six small pieces, half a second apart, no Google, no login
+function probe() {
+  const enc = new TextEncoder(), t0 = Date.now();
+  return new Response(new ReadableStream({
+    async start(c) {
+      c.enqueue(enc.encode(': ok\n\n'));
+      for (let i = 1; i <= 6; i++) {
+        await new Promise(r => setTimeout(r, 500));
+        c.enqueue(enc.encode('data: ' + JSON.stringify({ n: i, ms: Date.now() - t0 }) + '\n\n'));
+      }
+      c.close();
+    }
+  }), { headers: SSE });
+}
+
 export default async (req) => {
+  if (req.method === 'GET' && new URL(req.url).searchParams.has('probe')) return probe();
   if (req.method !== 'POST') return J(405, { error: 'POST only' });
   const U = env('SUPABASE_URL'), K = env('SUPABASE_ANON_KEY'), G = env('GEMINI_API_KEY');
   if (!U || !K || !G) return J(500, { error: 'Server is not set up yet. Check the Netlify environment variables.' });
@@ -135,16 +154,23 @@ export default async (req) => {
     return J(200, { reply: full });
   }
 
-  // streaming request: one JSON line per piece: {"t":"..."} then {"done":true} or {"error":"..."}
+  // streaming request: server-sent events. Each event is `data: {json}`:
+  // {"t":"..."} pieces, then {"done":true,...} at the very end, or {"error":"..."}
   const enc = new TextEncoder();
-  let closed = false;
+  let closed = false, pieces = 0, t1 = 0, t2 = 0;
   const body = new ReadableStream({
     async start(ctrl) {
-      const send = o => ctrl.enqueue(enc.encode(JSON.stringify(o) + '\n'));
+      const send = o => ctrl.enqueue(enc.encode('data: ' + JSON.stringify(o) + '\n\n'));
+      ctrl.enqueue(enc.encode(': ok\n\n')); // opens the stream right away
       try {
-        const full = await pump(up, sse, async t => { if (closed) throw new Error('client left'); await count(); send({ t }); });
+        const full = await pump(up, sse, async t => {
+          if (closed) throw new Error('client left');
+          await count();
+          pieces++; t2 = Date.now(); if (!t1) t1 = t2;
+          send({ t });
+        });
         if (!full) send({ error: 'ARAI had no answer for that. Try rewording it.' });
-        else send({ done: true, saved: await save(full) });
+        else send({ done: true, saved: await save(full), info: { mode: sse ? 'stream' : 'fallback', pieces, span: t2 - t1 } });
       } catch (e) {
         if (!closed) { try { send({ error: errMsg(e) }); } catch (x) {} }
       }
@@ -152,5 +178,5 @@ export default async (req) => {
     },
     cancel() { closed = true; }
   });
-  return new Response(body, { headers: { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-cache, no-transform' } });
+  return new Response(body, { headers: SSE });
 };
